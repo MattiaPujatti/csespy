@@ -1,0 +1,17 @@
+# csespy configuration.
+# Relative paths are resolved against the folder of this file.
+
+log_level: INFO
+
+paths:
+  raw: /storage2/DSIP/cses/raw        # L1: original h5 (adjust)
+  clean: /storage2/DSIP/cses/clean    # L2: zarr v3 (adjust)
+  cache: cache                        # file index, ancillary downloads
+  logs: logs
+
+zarr:
+  codec: zstd
+  clevel: 9
+  chunk_rows: 1024
+  shard_rows: 65536
+  aggregate: true                     # one store per product vs one per file

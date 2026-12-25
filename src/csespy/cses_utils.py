@@ -6,19 +6,22 @@ from fnmatch import fnmatchcase
 
 from loguru import logger
 
+from .params import SPACECRAFT, Product
 
-# Channel names by (instrument, instrument number), from the CSES L2 manual
-# (Table 3.2-1). HPM 5 and 6 come from csespy only, not from the manual.
-CHANNELS = {
-    ("EFD", "1"): "EFD_ULF", ("EFD", "2"): "EFD_ELF",
-    ("EFD", "3"): "EFD_VLF", ("EFD", "4"): "EFD_HF",
-    ("SCM", "1"): "SCM_ULF", ("SCM", "2"): "SCM_ELF", ("SCM", "3"): "SCM_VLF",
-    ("HPM", "1"): "HPM_FGM1", ("HPM", "2"): "HPM_FGM2", ("HPM", "3"): "HPM_CDSM",
-    ("HPM", "5"): "HPM_FGM_1Hz", ("HPM", "6"): "HPM_CDSM_1Hz",     # only in csespy, not in documentation
-    ("HEP", "1"): "HEPP_L", ("HEP", "2"): "HEPP_H",
-    ("HEP", "3"): "HEPD", ("HEP", "4"): "HEPP_X",
-    ("LAP", "1"): "LAP_50mm", ("LAP", "2"): "LAP_10mm",
-}
+
+#TODO: deprecated
+## Channel names by (instrument, instrument number), from the CSES L2 manual
+## (Table 3.2-1). HPM 5 and 6 come from csespy only, not from the manual.
+#CHANNELS = {
+#    ("EFD", "1"): "EFD_ULF", ("EFD", "2"): "EFD_ELF",
+#    ("EFD", "3"): "EFD_VLF", ("EFD", "4"): "EFD_HF",
+#    ("SCM", "1"): "SCM_ULF", ("SCM", "2"): "SCM_ELF", ("SCM", "3"): "SCM_VLF",
+#    ("HPM", "1"): "HPM_FGM1", ("HPM", "2"): "HPM_FGM2", ("HPM", "3"): "HPM_CDSM",
+#    ("HPM", "5"): "HPM_FGM_1Hz", ("HPM", "6"): "HPM_CDSM_1Hz",     # only in csespy, not in documentation
+#    ("HEP", "1"): "HEPP_L", ("HEP", "2"): "HEPP_H",
+#    ("HEP", "3"): "HEPD", ("HEP", "4"): "HEPP_X",
+#    ("LAP", "1"): "LAP_50mm", ("LAP", "2"): "LAP_10mm",
+#}
 
 # Underscore-separated fields, in order. Edit this list if the layout changes.
 FILENAME_FIELDS = [
@@ -88,7 +91,9 @@ def parse_cses_filename(path):
 
     # Derived, human-readable values
     key = (info.get("instrument"), info.get("instrument_no"))
-    info["channel"] = CHANNELS.get(key)
+    sc = SPACECRAFT.get(info.get("mission") + info.get("satellite"))
+    product = sc.get_product(*key)
+    info["channel"] = product.key
     if info["channel"] is None:
         problems.append(f"unknown channel {key}")
 
@@ -157,7 +162,6 @@ def uniquefy(files, by=("channel", "orbit", "direction"), keep="longest"):
 
 
 
-@logger.catch(reraise=True)
 def find_files(root, contains: str | list[str] = [], recursive: bool = False, ignore_subtree: list[str] = [".*"]):
     """List CSES files under `root`, sorted by path.
 
@@ -225,3 +229,19 @@ def find_files(root, contains: str | list[str] = [], recursive: bool = False, ig
     logger.debug("Found {n} files in {folder}.", n=len(found), folder=root)
     
     return found
+
+
+def get_product_from_filename(path: str | Path) -> Product:
+    """Return the Product (from params) matching a CSES filename
+    (satellite, instrument, number).
+    """
+    name = Path(path).name
+    info = parse_cses_filename(name)
+    mission, satellite = info.get("mission"), info.get("satellite")
+    instrument, instrument_no = info.get("instrument"), info.get("instrument_no")
+    if not (mission and satellite and instrument and instrument_no):
+        raise ValueError(f"cannot read mission/satellite/instrument from {name!r}")
+    sc_name = mission + satellite
+    if sc_name not in SPACECRAFT:
+        raise KeyError(f"unknown spacecraft {sc_name!r} in {name!r}")
+    return SPACECRAFT[sc_name].get_product(instrument, instrument_no)

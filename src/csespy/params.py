@@ -20,6 +20,7 @@ class Product:
     key: str
     instrument: str
     instrument_no: str
+    rename: dict[str, str] = field(default_factory=dict)  # h5 name -> new name
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -71,7 +72,7 @@ class SpaceCraft:
                 return p
         raise KeyError(f"{self.name}: unknown product {key!r}")
 
-    def get_product_from_filename(self, instrument: str, instrument_no: str) -> Product:
+    def get_product(self, instrument: str, instrument_no: str) -> Product:
         """Return the product for the instrument fields of a filename.""" 
         for p in self.products:
             if (p.instrument, p.instrument_no) == (instrument, instrument_no):
@@ -108,6 +109,8 @@ def _efd(instrument_no, band, code, tag="", waveform=("W",), spectra=("P",)):
     """
     components = ("Ex", "Ey", "Ez")
     names = [f"{code}{i}{tag}" for i in (1, 2, 3)]
+    wf = {f"{n}_{s}": c if s == "W" else f"{c}_{s}" for n, c in zip(names, components) for s in waveform}
+    sp = {f"{n}_{s}": f"{c}_{s}" for n, c in zip(names, components) for s in spectra}
     return WaveProduct(
         key=f"EFD_{band}",
         instrument="EFD",
@@ -117,7 +120,8 @@ def _efd(instrument_no, band, code, tag="", waveform=("W",), spectra=("P",)):
                   for n, c in zip(names, components) for s in waveform},
         spectra={f"{n}_{s}": f"{c}_{s}"
                  for n, c in zip(names, components) for s in spectra},
-    )          
+        rename={**wf, **sp},
+    )
 
 
 CSES01 = SpaceCraft("CSES01",(
